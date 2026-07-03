@@ -97,6 +97,7 @@ function urlFor(id) {
 }
 
 function showPage(id, pushHistory = true) {
+  stopThreadPolling();
   document
     .querySelectorAll(".page")
     .forEach((p) => p.classList.remove("active"));
@@ -3045,6 +3046,10 @@ async function openThreadById(threadId) {
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
+    renderedMessageIds = new Set(messages.map((m) => m.id));
+    window.currentThreadStatus = thread.status;
+    startThreadPolling(threadId);
+
     // Set current thread, then render compose or post-fulfillment actions
     window.currentThreadId = threadId;
     window.currentThreadOther = otherName;
@@ -3343,3 +3348,71 @@ function attachCardProfileClicks() {
     };
   });
 }
+
+/* ══════════════════════════════════════
+   LIVE MESSAGE POLLING
+══════════════════════════════════════ */
+let threadPollTimer = null;
+let renderedMessageIds = new Set();
+
+function startThreadPolling(threadId) {
+  stopThreadPolling(); // never let two intervals stack
+  threadPollTimer = setInterval(() => pollThreadMessages(threadId), 3500);
+}
+
+function stopThreadPolling() {
+  if (threadPollTimer) {
+    clearInterval(threadPollTimer);
+    threadPollTimer = null;
+  }
+}
+
+async function pollThreadMessages(threadId) {
+  if (document.hidden || window.currentThreadId !== threadId) return;
+
+  try {
+    const res = await fetch(`${API}/threads/${threadId}`, {
+      credentials: "include",
+    });
+    const data = await res.json();
+    if (!res.ok) return;
+
+    const { thread, messages } = data;
+
+    // status changed (e.g. they hit Mark Fulfilled) — just re-render the whole thread
+    if (thread.status !== window.currentThreadStatus) {
+      openThreadById(threadId);
+      return;
+    }
+
+    const newMessages = messages.filter((m) => !renderedMessageIds.has(m.id));
+    if (newMessages.length === 0) return;
+
+    const container = document.getElementById("inbox-messages");
+    newMessages.forEach((m) => {
+      renderedMessageIds.add(m.id);
+      const mine = m.sender_id === currentUser?.id;
+      const el = document.createElement("div");
+      el.className = `inbox-msg ${mine ? "mine" : "theirs"}`;
+      el.innerHTML = `
+        <div class="inbox-msg-bubble">${m.body}</div>
+        <div class="inbox-msg-time">${new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+      `;
+      container.appendChild(el);
+    });
+    container.scrollTop = container.scrollHeight;
+
+    loadInbox(); // keep the thread-list preview + unread badge in sync in the background
+  } catch (err) {
+    console.error("Poll error:", err);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopThreadPolling();
+  } else if (window.currentThreadId && currentPage === "inbox") {
+    pollThreadMessages(window.currentThreadId); // catch up immediately
+    startThreadPolling(window.currentThreadId);
+  }
+});
