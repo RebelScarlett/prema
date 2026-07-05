@@ -2036,7 +2036,7 @@ async function openOrgDetail(slug, fromPage) {
       </div>
 
       <div class="org-detail-body">
-        <div>
+        <div class="od-main-col">
           <div class="od-tabs">
             <button class="od-tab active" onclick="switchOdTab('announcements', this)">
               Announcements${annCount > 0 ? ` <span class="od-tab-badge">${annCount}</span>` : ""}

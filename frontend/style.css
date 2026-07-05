@@ -2349,6 +2349,25 @@ nav {
   text-transform: uppercase;
   color: rgba(237,224,196,0.35);
 }
+.od-about-static {
+  background: var(--ink);
+  padding: 1.75rem 2rem;
+  margin-bottom: 0;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+}
+.od-about-static .od-about {
+  color: rgba(237,224,196,0.75);
+}
+
+.od-main-col {
+  background: var(--ink);
+  padding: 2rem;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+}
+.od-main-col .od-section-title {
+  color: #EDE0C4;
+  border-bottom-color: rgba(237,224,196,0.15);
+}
 
 /* ══════════════════════════════════════
    ORG DETAIL — ANNOUNCEMENTS
