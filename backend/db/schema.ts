@@ -147,9 +147,17 @@ const events = pgTable('events', {
   orgId: integer('org_id').references(() => orgs.id),
   title: varchar('title', { length: 255 }).notNull(),
   description: text('description'),
+  // Legacy free-text date/time. Superseded by startsAt — kept until the
+  // backfill is verified, then dropped in a follow-up migration.
   eventDate: varchar('event_date', { length: 100 }),
   eventTime: varchar('event_time', { length: 100 }),
+  // Sortable event start. Everything new writes here.
+  startsAt: timestamp('starts_at'),
   location: varchar('location', { length: 255 }),
+  // Per-event coordinates — a group's events happen in different places,
+  // so these live on the event rather than being inherited from the org.
+  latitude: numeric('latitude', { precision: 10, scale: 7 }),
+  longitude: numeric('longitude', { precision: 10, scale: 7 }),
   isRecurring: boolean('is_recurring').default(false),
   capacity: integer('capacity'),
   rsvpCount: integer('rsvp_count').default(0),

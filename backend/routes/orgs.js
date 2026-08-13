@@ -102,7 +102,7 @@ const result = await db.query(
        WHERE events.org_id = $1
        AND events.is_removed = FALSE
        GROUP BY events.id
-       ORDER BY events.created_at DESC`,
+       ORDER BY events.starts_at ASC NULLS LAST, events.created_at DESC`,
       [org.id]
     );
 
@@ -484,10 +484,24 @@ router.post('/:id/report', requireAuth, async (req, res) => {
 
 // CREATE AN EVENT
 router.post('/:id/events', requireAuth, async (req, res) => {
-  const { title, description, event_date, location, capacity, type } = req.body;
+  const {
+    title, description, starts_at, location, capacity, type,
+    latitude, longitude,
+  } = req.body;
 
   if (!title) {
     return res.status(400).json({ error: 'Title is required' });
+  }
+
+  // starts_at arrives as a datetime-local string ("2026-08-15T14:30").
+  // Reject anything unparseable rather than storing a null date silently.
+  let startsAt = null;
+  if (starts_at) {
+    const parsed = new Date(starts_at);
+    if (isNaN(parsed.getTime())) {
+      return res.status(400).json({ error: 'Invalid event date' });
+    }
+    startsAt = parsed;
   }
 
   try {
@@ -501,10 +515,15 @@ router.post('/:id/events', requireAuth, async (req, res) => {
     }
 
     const result = await db.query(
-      `INSERT INTO events (org_id, title, description, event_date, location, capacity, type)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO events
+         (org_id, title, description, starts_at, location, capacity, type, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
-      [req.params.id, title, description, event_date, location, capacity || null, type || 'event']
+      [
+        req.params.id, title, description, startsAt, location,
+        capacity || null, type || 'event',
+        latitude || null, longitude || null,
+      ]
     );
 
     res.status(201).json({ message: 'Event created', eventId: result.rows[0].id });

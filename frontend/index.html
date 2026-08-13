@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400;1,600;1,700&family=Jost:wght@300;400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/style.css" />
@@ -22,16 +22,17 @@
 ══════════════════════════════════════ -->
     <nav id="nav">
       <div class="nav-inner">
-        <div class="nav-logo" onclick="showPage('board')">
+        <div class="nav-logo" onclick="showPage('events')">
           <span class="logo-word">Prema</span>
-          <span class="logo-dot">·</span>
-          <span class="logo-sub">red</span>
         </div>
         <div class="nav-links" id="nav-links">
           <span
             class="nav-link active"
-            data-page="board"
-            onclick="showPage('board')"
+            data-page="events"
+            onclick="showPage('events')"
+            >Events</span
+          >
+          <span class="nav-link" data-page="board" onclick="showPage('board')"
             >Board</span
           >
           <span class="nav-link" data-page="orgs" onclick="showPage('orgs')"
@@ -55,49 +56,55 @@
     </nav>
 
     <!-- ══════════════════════════════════════
+     EVENTS PAGE (home)
+══════════════════════════════════════ -->
+    <div class="page active" id="page-events">
+      <div class="events-page">
+        <div class="events-hd">
+          <div class="events-pills" id="events-pills"></div>
+          <h1 class="events-title" id="events-title">Find your community</h1>
+          <p class="events-lede">
+            No feed to scroll, no algorithm to please. These are real hours in
+            real places, posted by people who live here. Pick one and show up —
+            that's the whole method.
+          </p>
+        </div>
+
+        <div class="events-tabs" id="events-tabs">
+          <button
+            class="events-tab active"
+            data-evtab="near"
+            onclick="switchEventsTab('near')"
+          >
+            📍 Near me
+          </button>
+          <button
+            class="events-tab"
+            data-evtab="far"
+            onclick="switchEventsTab('far')"
+          >
+            🌐 Further away
+          </button>
+        </div>
+
+        <div class="events-feed" id="events-feed"></div>
+      </div>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <div class="footer-logo">Prema</div>
+          <div class="footer-mid">
+            <span>Unconditional love in action.</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+    <!-- /page-events -->
+
+    <!-- ══════════════════════════════════════
      BOARD PAGE
 ══════════════════════════════════════ -->
-    <!-- HERO OVERLAY — sits above everything, dissolves on click -->
-    <section class="hero">
-      <div class="hero-bg-word" aria-hidden="true">Love</div>
-      <div class="hero-inner">
-        <div class="hero-eyebrow">
-          <span class="hero-star">★</span>
-          <span>mutual aid</span>
-          <span class="hero-rule-sm"></span>
-          <span>prema.red</span>
-        </div>
-        <h1 class="hero-title">Prema</h1>
-        <p class="hero-tagline">
-          Post what you need.<br />Post what you can give.<br />No middleman.
-          <em>Just people.</em>
-        </p>
-        <div class="hero-divider"></div>
-        <p class="hero-sub">
-          Prema is the Sanskrit word for unconditional love — the love between
-          neighbors. The grocery run. The ride to the doctor. The hour of your
-          time given to someone who needs it. It has always been more powerful
-          than capital. This is where it lives.
-        </p>
-      </div>
-      <div class="chain-btn-wrap" id="chain-btn-wrap">
-        <div class="chain-btn" id="chain-btn" onclick="discardChains()">
-          <div class="chain-side chain-left" id="chain-left"></div>
-          <div class="chain-text-wrap">
-            <span class="chain-btn-text">lose your chains</span>
-          </div>
-          <div class="chain-side chain-right" id="chain-right"></div>
-        </div>
-        <div
-          class="chain-fragments"
-          id="chain-fragments"
-          aria-hidden="true"
-        ></div>
-      </div>
-    </section>
-
-    <!-- BOARD PAGE — visible behind hero from the start -->
-    <div class="page active" id="page-board">
+    <div class="page" id="page-board">
       <section class="board-section">
         <!-- TOPBAR -->
         <div class="board-topbar" id="board-topbar">
@@ -171,10 +178,6 @@
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
           </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
-          </div>
         </div>
       </footer>
     </div>
@@ -235,10 +238,6 @@
           <div class="footer-logo">Prema</div>
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
-          </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
           </div>
         </div>
       </footer>
@@ -301,10 +300,6 @@
           <div class="footer-logo">Prema</div>
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
-          </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
           </div>
         </div>
       </footer>
@@ -402,10 +397,6 @@
           <div class="footer-logo">Prema</div>
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
-          </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
           </div>
         </div>
       </footer>
@@ -590,10 +581,6 @@
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
           </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
-          </div>
         </div>
       </footer>
     </div>
@@ -603,25 +590,32 @@
      INBOX PAGE
 ══════════════════════════════════════ -->
     <div class="page" id="page-inbox">
-      <div class="inbox-shell">
-        <div class="inbox-sidebar">
-          <div class="inbox-sidebar-hd">Messages</div>
-          <div class="inbox-thread-list" id="inbox-thread-list"></div>
-        </div>
+      <div class="inbox-page">
+        <h1 class="inbox-title">Inbox</h1>
+        <p class="inbox-lede">
+          First contact stays here. Once you've agreed on a time, take it
+          wherever you like.
+        </p>
 
-        <div class="inbox-main" id="inbox-main">
-          <div class="inbox-thread-hd" id="inbox-thread-hd"></div>
-          <div class="inbox-messages" id="inbox-messages"></div>
-          <div class="inbox-compose" id="inbox-compose" style="display: none">
-            <textarea
-              class="inbox-compose-input"
-              id="inbox-compose-input"
-              placeholder="Write a message…"
-              rows="2"
-            ></textarea>
-            <button class="inbox-compose-send" onclick="sendMessage()">
-              Send →
-            </button>
+        <div class="inbox-shell">
+          <div class="inbox-sidebar">
+            <div class="inbox-thread-list" id="inbox-thread-list"></div>
+          </div>
+
+          <div class="inbox-main" id="inbox-main">
+            <div class="inbox-thread-hd" id="inbox-thread-hd"></div>
+            <div class="inbox-messages" id="inbox-messages"></div>
+            <div class="inbox-compose" id="inbox-compose" style="display: none">
+              <textarea
+                class="inbox-compose-input"
+                id="inbox-compose-input"
+                placeholder="Write a message…"
+                rows="2"
+              ></textarea>
+              <button class="inbox-compose-send" onclick="sendMessage()">
+                Send →
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -631,10 +625,6 @@
           <div class="footer-logo">Prema</div>
           <div class="footer-mid">
             <span>Unconditional love in action.</span>
-          </div>
-          <div class="footer-party">
-            Brought to you by
-            <a href="https://theparty.red" target="_blank">The Red Party</a>
           </div>
         </div>
       </footer>

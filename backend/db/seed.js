@@ -168,15 +168,83 @@ async function seed() {
       [orgId, jId],
     );
 
-    console.log("Creating a sample event...");
-
-    const eventId = (await db.query(
-      `INSERT INTO events (org_id, title, description, event_date, event_time, location, capacity)
-       VALUES ($1, 'ecobeats 2026', 'Annual community festival.',
-               'September 12, 2026', '12:00 PM', 'Fairfax City Park', 200)
+    /* ─── SECOND ORG — far enough away to test "Further away" ─────── */
+    const farOrgId = (await db.query(
+      `INSERT INTO orgs (name, slug, description, category, scope, location, status, created_by)
+       VALUES ('Blue Ridge Tool Library', 'blue-ridge-tool-library',
+               'Free tool lending and a staffed repair bench every Saturday.',
+               'Tools & Repair', 'local', 'Charlottesville, VA', 'active', $1)
        RETURNING id`,
-      [orgId],
+      [sId],
     )).rows[0].id;
+
+    await db.query(
+      `INSERT INTO org_members (org_id, user_id, role, status)
+       VALUES ($1, $2, 'admin', 'active')`,
+      [farOrgId, sId],
+    );
+
+    console.log("Creating events...");
+
+    // Dates are relative to seed time so the feed is always populated.
+    const day = (n, hour = 10, min = 0) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      d.setHours(hour, min, 0, 0);
+      return d;
+    };
+
+    // Fairfax, VA
+    const FX = { lat: 38.8462, lng: -77.3064 };
+    // Charlottesville, VA — ~100 mi from Fairfax, lands in "Further away"
+    const CV = { lat: 38.0293, lng: -78.4767 };
+
+    const makeEvent = async (org, title, desc, when, loc, coords, type, cap) =>
+      (await db.query(
+        `INSERT INTO events
+           (org_id, title, description, starts_at, location, latitude, longitude, type, capacity)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [org, title, desc, when, loc, coords.lat, coords.lng, type, cap],
+      )).rows[0].id;
+
+    // The event other seed data hangs off (org posts link to it).
+    const eventId = await makeEvent(
+      orgId, 'ecobeats 2026', 'Annual community festival.',
+      day(30, 12), 'Fairfax City Park', FX, 'event', 200,
+    );
+
+    await makeEvent(
+      orgId, 'Saturday free market',
+      "Whatever came in this week goes out on the tables at 9am until it's gone.",
+      day(2, 9), 'Old Town Square, Fairfax', FX, 'event', null,
+    );
+    await makeEvent(
+      orgId, 'Food distro packing',
+      'Two hours, twelve pairs of hands, four hundred boxes. Pizza after.',
+      day(3, 17, 30), 'Fairfax Community Center', FX, 'action', 20,
+    );
+    await makeEvent(
+      orgId, 'Know-your-rights workshop',
+      'What to do when a landlord shows up without notice. Free, no signup.',
+      day(6, 18), 'Fairfax Regional Library', FX, 'workshop', 40,
+    );
+    await makeEvent(
+      orgId, 'Monthly planning meeting',
+      'What we take on next quarter, and who is doing it.',
+      day(11, 19), 'Fairfax Community Center', FX, 'meeting', null,
+    );
+
+    // Far-away events — these should land under "Further away".
+    await makeEvent(
+      farOrgId, 'Wednesday repair bench',
+      'Bring the lamp, the bike, the chair. You do the work, we show you how.',
+      day(4, 16), 'Wilson Ave shop, Charlottesville', CV, 'workshop', null,
+    );
+    await makeEvent(
+      farOrgId, 'Tool intake and sharpening',
+      'Sorting donations and putting an edge on everything that needs one.',
+      day(9, 10), 'Wilson Ave shop, Charlottesville', CV, 'event', null,
+    );
 
     /* ─── GENERAL BOARD POSTS ────────────────────────────────────── */
     console.log("Creating board posts...");

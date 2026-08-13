@@ -1,6 +1,6 @@
 /* ============================================================
    PREMA — script.js
-   prema.red · Mutual Aid Tool by The Red Party
+   prema.red · Mutual Aid
    ============================================================ */
 
 /* ── API ── */
@@ -10,83 +10,53 @@ const API =
     ? "http://localhost:3000/api"
     : "https://dev.prema.red/api";
 
-/* ── CHAIN BUTTON ── */
-function buildChains() {
-  const left = document.getElementById("chain-left");
-  const right = document.getElementById("chain-right");
-  if (!left || !right) return;
+/* Origin serving /uploads — derived from API so it follows the environment
+   instead of hardcoding dev.prema.red. */
+const UPLOAD_ORIGIN = API.replace(/\/api$/, "");
 
-  // 5 links per side, alternating h/v
-  [left, right].forEach((side) => {
-    side.innerHTML = "";
-    for (let i = 0; i < 5; i++) {
-      const link = document.createElement("span");
-      link.className = i % 2 === 0 ? "chain-link-h" : "chain-link-v";
-      side.appendChild(link);
-    }
-  });
+/* Resolves a stored avatar path to a usable src, or null if there isn't one. */
+function avatarSrc(url) {
+  if (!url) return null;
+  return url.startsWith("http") ? url : `${UPLOAD_ORIGIN}${url}`;
 }
 
-function discardChains() {
-  localStorage.setItem("chainsBroken", "true");
-  const wrap = document.getElementById("chain-btn-wrap");
-  const btn = document.getElementById("chain-btn");
-  const frags = document.getElementById("chain-fragments");
-  if (!wrap || !btn) return;
+/* Location inputs that describe a piece of content rather than the viewer.
+   Picking one of these sets the record's coordinates, not the map centre. */
+const CONTENT_LOCATION_INPUTS = new Set([
+  "need-location",
+  "offer-location",
+  "od-ev-location",
+]);
 
-  // Gather all visible link positions relative to wrap
-  const wrapRect = wrap.getBoundingClientRect();
-  const links = btn.querySelectorAll(".chain-link-h, .chain-link-v");
+/* Radius (miles) separating "Near me" from "Further away" on the events page. */
+const NEAR_RADIUS_MI = 25;
 
-  links.forEach((link, i) => {
-    const r = link.getBoundingClientRect();
-    const cx = r.left - wrapRect.left + r.width / 2;
-    const cy = r.top - wrapRect.top + r.height / 2;
-    const isH = link.classList.contains("chain-link-h");
-
-    const frag = document.createElement("span");
-    frag.className = "chain-fragment";
-    frag.style.cssText = `
-      width:  ${isH ? 22 : 13}px;
-      height: ${isH ? 13 : 22}px;
-      left:   ${cx - (isH ? 11 : 6.5)}px;
-      top:    ${cy - (isH ? 6.5 : 11)}px;
-      --tx:   ${(Math.random() - 0.5) * 280}px;
-      --ty:   ${Math.random() * -200 - 60}px;
-      --rot:  ${(Math.random() - 0.5) * 720}deg;
-      --dur:  ${0.55 + Math.random() * 0.35}s;
-      --delay:${i * 0.025}s;
-    `;
-    frags.appendChild(frag);
-
-    // Tiny delay so element is in DOM before class triggers animation
-    requestAnimationFrame(() => frag.classList.add("breaking"));
-  });
-
-  // Hide original links immediately
-  btn.querySelectorAll(".chain-side").forEach((s) => {
-    s.style.opacity = "0";
-  });
-  wrap.classList.add("shattering");
-
-  // Dissolve hero after fragments land
-  setTimeout(() => {
-    const hero = document.querySelector(".hero");
-    if (hero) {
-      hero.classList.add("dissolving");
-      hero.addEventListener("transitionend", () => hero.classList.add("gone"), {
-        once: true,
-      });
-    }
-  }, 480);
+/* Event date/time for display. Prefers starts_at; falls back to the legacy
+   free-text columns for rows predating the timestamp migration. */
+function formatEventWhen(e) {
+  if (e.starts_at) {
+    return new Date(e.starts_at).toLocaleString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  if (e.event_date) {
+    return [e.event_date, e.event_time].filter(Boolean).join(" · ");
+  }
+  return "Date TBD";
 }
+
 
 /* ── PAGE ROUTING ── */
-let currentPage = "board";
+let currentPage = "events";
 
 function urlFor(id) {
   const map = {
-    board: "/",
+    events: "/",
+    board: "/board",
     orgs: "/orgs",
     inbox: "/inbox",
     settings: "/settings",
@@ -115,8 +85,7 @@ function showPage(id, pushHistory = true) {
     const url = urlFor(id);
     if (url) window.history.pushState({ page: id }, "", url);
   }
-  const hero = document.querySelector(".hero");
-  if (hero && id !== "board") hero.classList.add("gone");
+  if (id === "events") initEvents();
   if (id === "board") initBoard();
   if (id === "orgs") initOrgs();
   if (id === "admin") initAdmin();
@@ -145,7 +114,7 @@ async function router() {
   // /reset-password/:token
   const resetMatch = path.match(/^\/reset-password\/([^/]+)$/);
   if (resetMatch) {
-    showPage("board", false);
+    showPage("events", false);
     document.getElementById("modal-body").innerHTML = buildResetPasswordModal(
       resetMatch[1],
     );
@@ -155,7 +124,8 @@ async function router() {
 
   // Simple pages
   const pageMap = {
-    "/": "board",
+    "/": "events",
+    "/board": "board",
     "/orgs": "orgs",
     "/inbox": "inbox",
     "/settings": "settings",
@@ -163,7 +133,7 @@ async function router() {
     "/about": "about",
   };
 
-  showPage(pageMap[path] || "board", false);
+  showPage(pageMap[path] || "events", false);
 }
 
 window.addEventListener("popstate", router);
@@ -212,15 +182,18 @@ async function detectLocation(targetInputId) {
           city && state ? `${city}, ${state}` : city || state || "";
         const input = document.getElementById(targetInputId);
         if (input) input.value = location;
-        if (
-          targetInputId === "need-location" ||
-          targetInputId === "offer-location"
-        ) {
+        if (CONTENT_LOCATION_INPUTS.has(targetInputId)) {
           pendingLatitude = latitude;
           pendingLongitude = longitude;
+        } else {
+          userLatitude = latitude;
+          userLongitude = longitude;
+          userLocationLabel = location;
+          // The events feed splits on distance, so re-render once we know it.
+          if (document.getElementById("page-events")?.classList.contains("active")) {
+            renderEvents();
+          }
         }
-        userLatitude = latitude;
-        userLongitude = longitude;
       } catch (err) {
         showToast("Could not detect location.");
         console.error("Reverse geocode error:", err);
@@ -301,15 +274,18 @@ function showLocationDropdown(results, targetInputId) {
     item.textContent = label;
     item.onclick = () => {
       input.value = label;
-      if (
-        targetInputId === "need-location" ||
-        targetInputId === "offer-location"
-      ) {
+      // Inputs that describe a piece of CONTENT's location (a post, an event)
+      // stash coordinates for that record only.
+      if (CONTENT_LOCATION_INPUTS.has(targetInputId)) {
         pendingLatitude = parseFloat(r.lat);
         pendingLongitude = parseFloat(r.lon);
+      } else {
+        // Only inputs describing the VIEWER move the distance origin.
+        // Previously this ran unconditionally, so picking a location for a
+        // post silently re-centred the whole board on that town.
+        userLatitude = parseFloat(r.lat);
+        userLongitude = parseFloat(r.lon);
       }
-      userLatitude = parseFloat(r.lat);
-      userLongitude = parseFloat(r.lon);
       closeLocationDropdown();
     };
     dropdown.appendChild(item);
@@ -343,7 +319,32 @@ let pendingLatitude = null;
 let pendingLongitude = null;
 let userLatitude = null;
 let userLongitude = null;
+let userLocationLabel = null;
 let currentOrgData = null;
+
+/* A signed-in user's saved location is free text with no coordinates behind
+   it, so geocode it once per session to power the events distance split. */
+async function resolveUserLocation() {
+  if (userLatitude && userLongitude) return;
+  const label = currentUser?.location;
+  if (!label) return;
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(label)}&format=json&limit=1`,
+      { headers: { "Accept-Language": "en" } },
+    );
+    const data = await res.json();
+    if (!data.length) return;
+    userLatitude = parseFloat(data[0].lat);
+    userLongitude = parseFloat(data[0].lon);
+    userLocationLabel = label;
+    if (document.getElementById("page-events")?.classList.contains("active")) {
+      renderEvents();
+    }
+  } catch (err) {
+    console.error("Resolve user location error:", err);
+  }
+}
 
 function requireAuth(action) {
   if (loggedIn) {
@@ -409,7 +410,7 @@ async function signOut() {
   currentUser = null;
   closeProfileMenu();
   updateNavAuth();
-  showPage("board");
+  showPage("events");
   showToast("Signed out.");
 }
 
@@ -428,9 +429,7 @@ function loadSettings() {
   const preview = document.getElementById("settings-avatar-preview");
   const initials = document.getElementById("settings-avatar-initials");
   if (currentUser.avatar_url) {
-    preview.src = currentUser.avatar_url.startsWith("http")
-      ? currentUser.avatar_url
-      : `https://dev.prema.red${currentUser.avatar_url}`;
+    preview.src = avatarSrc(currentUser.avatar_url);
     preview.style.display = "block";
     initials.style.display = "none";
   } else {
@@ -507,7 +506,7 @@ async function uploadAvatar() {
 
     currentUser.avatar_url = data.avatar_url;
     const preview = document.getElementById("settings-avatar-preview");
-    preview.src = `https://dev.prema.red${data.avatar_url}`;
+    preview.src = avatarSrc(data.avatar_url);
     preview.style.display = "block";
     document.getElementById("settings-avatar-initials").style.display = "none";
     updateNavAuth();
@@ -1377,12 +1376,22 @@ let boardData = { local: [], global: [] };
 const rsvpSet = new Set(); // event ids the current user has RSVP'd to
 
 /* ── REPORT SYSTEM ── */
+/* Escapes a value for safe use inside a single-quoted HTML attribute. */
+function escapeAttr(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/'/g, "&#39;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function openReport(contentType, contentId, contentLabel) {
   requireAuth(() => {
     const body = `
       <div class="modal-title">Report</div>
-      <p class="modal-sub">You're reporting: <strong>${contentLabel}</strong></p>
-      <p class="report-policy">Reports are reviewed by Cariño moderators. At 5 reports, content is automatically taken down and pushed to the review queue. You will not be identified to the person being reported.</p>
+      <p class="modal-sub">You're reporting: <strong>${contentLabel ?? contentId}</strong></p>
+      <p class="report-policy">Reports are reviewed by Prema moderators. At 5 reports, content is automatically taken down and pushed to the review queue. You will not be identified to the person being reported.</p>
       <div class="form-field">
         <label class="form-label">Reason</label>
         <div class="report-reasons">
@@ -1397,7 +1406,7 @@ function openReport(contentType, contentId, contentLabel) {
         <label class="form-label">Tell us more</label>
         <textarea class="form-textarea" id="report-other-text" placeholder="Describe what's wrong." rows="3"></textarea>
       </div>
-      <button class="form-submit" onclick="submitReport('${contentType}', ${contentId})">Submit Report →</button>
+      <button class="form-submit" onclick="submitReport('${contentType}', '${escapeAttr(contentId)}')">Submit Report →</button>
     `;
     document.getElementById("modal-body").innerHTML = body;
     document.getElementById("overlay").classList.add("open");
@@ -1613,6 +1622,162 @@ async function deletePost(postId, btn) {
 }
 
 /* ══════════════════════════════════════
+   EVENTS (home)
+══════════════════════════════════════ */
+let eventsTab = "near";
+let eventsReady = false;
+let eventsData = [];
+
+function initEvents() {
+  if (eventsReady) return;
+  eventsReady = true;
+  fetchAndRenderEvents();
+}
+
+function switchEventsTab(tab) {
+  eventsTab = tab;
+  document
+    .querySelectorAll(".events-tab[data-evtab]")
+    .forEach((b) => b.classList.toggle("active", b.dataset.evtab === tab));
+  renderEvents();
+}
+
+async function fetchAndRenderEvents() {
+  try {
+    const res = await fetch(`${API}/events`, { credentials: "include" });
+    const data = await res.json();
+    if (!res.ok) {
+      console.error("Could not load events:", data.error);
+      return;
+    }
+    eventsData = data.events || [];
+    renderEvents();
+  } catch (err) {
+    console.error("Fetch events error:", err);
+    document.getElementById("events-feed").innerHTML =
+      '<div class="events-empty"><div class="events-empty-title">Could not load events.</div></div>';
+  }
+}
+
+/* Distance in miles from the viewer, or null when either end lacks coords. */
+function eventDistance(e) {
+  if (!userLatitude || !userLongitude) return null;
+  if (e.latitude == null || e.longitude == null) return null;
+  return parseFloat(
+    calculateDistance(userLatitude, userLongitude, e.latitude, e.longitude),
+  );
+}
+
+function renderEvents() {
+  const feed = document.getElementById("events-feed");
+  const tabs = document.getElementById("events-tabs");
+  const pills = document.getElementById("events-pills");
+  if (!feed) return;
+
+  const located = !!(userLatitude && userLongitude);
+
+  // Without a location we can't split by distance, so show everything
+  // upcoming rather than an empty front page.
+  tabs.style.display = located ? "flex" : "none";
+
+  const withDistance = eventsData.map((e) => ({ ...e, _dist: eventDistance(e) }));
+  let list;
+  if (!located) {
+    list = withDistance;
+  } else if (eventsTab === "near") {
+    list = withDistance.filter((e) => e._dist !== null && e._dist <= NEAR_RADIUS_MI);
+  } else {
+    list = withDistance.filter((e) => e._dist === null || e._dist > NEAR_RADIUS_MI);
+  }
+
+  // Header pills — location state and a count.
+  pills.innerHTML = located
+    ? `<span class="events-pill">${userLocationLabel || "Your area"}</span>
+       <span class="events-pill events-pill-sage">${list.length} within ${eventsTab === "near" ? NEAR_RADIUS_MI + " mi" : "reach"}</span>`
+    : `<button class="events-pill events-pill-action" onclick="detectLocation('events')">⊕ Set your location to see what's nearby</button>
+       <span class="events-pill events-pill-sage">${list.length} upcoming</span>`;
+
+  if (!list.length) {
+    const nearEmpty = located && eventsTab === "near";
+    feed.innerHTML = `
+      <div class="events-empty">
+        <div class="events-empty-title">${nearEmpty ? "Nothing within " + NEAR_RADIUS_MI + " miles yet." : "No upcoming events."}</div>
+        <p class="events-empty-body">${
+          nearEmpty
+            ? "Nobody near you has posted anything for the next few months. Try Further away, or see what people need on the board."
+            : "When groups schedule something, it shows up here."
+        }</p>
+        ${nearEmpty ? '<button class="events-tab" onclick="switchEventsTab(\'far\')">Show further away →</button>' : '<button class="events-tab" onclick="showPage(\'board\')">Go to the board →</button>'}
+      </div>`;
+    return;
+  }
+
+  // Group by calendar day, preserving the soonest-first order.
+  const groups = [];
+  for (const e of list) {
+    const d = new Date(e.starts_at);
+    const key = d.toDateString();
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = { key, date: d, events: [] };
+      groups.push(g);
+    }
+    g.events.push(e);
+  }
+
+  feed.innerHTML = groups
+    .map(
+      (g) => `
+    <div class="day-group">
+      <div class="day-dial">
+        <span class="day-dial-num">${String(g.date.getDate()).padStart(2, "0")}</span>
+        <span class="day-dial-dow">${g.date.toLocaleDateString([], { weekday: "short" })}</span>
+      </div>
+      <div class="day-events">
+        ${g.events.map(renderEventCard).join("")}
+      </div>
+    </div>`,
+    )
+    .join("");
+}
+
+function renderEventCard(e) {
+  const time = new Date(e.starts_at).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const going = e.is_attending;
+  const dist =
+    e._dist !== null && e._dist !== undefined
+      ? `<span class="event-distance">${e._dist} mi away</span>`
+      : "";
+
+  return `
+    <div class="event-card">
+      <div class="event-meta-row">
+        <span class="event-kind">${e.type || "event"}</span>
+        <span class="event-meta">${time}</span>
+        ${e.location ? `<span class="event-meta-sep">·</span><span class="event-meta">${e.location}</span>` : ""}
+        ${dist}
+      </div>
+      <div class="event-title">${e.title}</div>
+      ${e.description ? `<p class="event-desc">${e.description}</p>` : ""}
+      <div class="event-foot">
+        <div class="event-foot-left">
+          <span class="event-org" onclick="openOrgDetail('${e.org_slug}', 'events')">${e.org_name}</span>
+          <span class="event-going">${e.rsvp_count} going</span>
+        </div>
+        <div class="event-actions">
+          <button class="rsvp-btn${going ? " rsvp-btn-going" : ""}"
+                  onclick="rsvpEvent(${e.org_id}, ${e.id}, this)">
+            ${going ? "✓ Going" : "I'll be there"}
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ══════════════════════════════════════
    ORGANIZATIONS
 ══════════════════════════════════════ */
 let orgsTab = "local";
@@ -1672,11 +1837,13 @@ function renderOrgs(orgs) {
     <div class="org-card" onclick="openOrgDetail('${o.slug}', 'orgs')">
       <div class="org-emoji">🤝</div>
       <div class="org-name">${o.name}</div>
-      <div class="org-desc">${o.description}</div>
+      <div class="org-meta">${o.member_count} members · ${o.location || "Remote"}</div>
+      <div class="org-desc">${o.description || ""}</div>
       <div class="org-footer">
-        <div class="org-meta">${o.member_count} members · ${o.location || "Remote"}</div>
-        <span class="org-tag">${o.scope === "local" ? "📍 Local" : "🌐 Global"}</span>
+        <span class="org-tag org-tag-sage">${o.scope === "local" ? "📍 Local" : "🌐 Global"}</span>
+        ${o.category ? `<span class="org-tag">${o.category}</span>` : ""}
       </div>
+      <button class="org-open-btn">Open organization →</button>
     </div>
   `,
     )
@@ -1686,26 +1853,7 @@ function renderOrgs(orgs) {
 /* ══════════════════════════════════════
    ORG DETAIL
 ══════════════════════════════════════ */
-function switchOdTab(name, btn) {
-  document
-    .querySelectorAll(".od-tab")
-    .forEach((t) => t.classList.remove("active"));
-  document
-    .querySelectorAll(".od-tab-panel")
-    .forEach((p) => p.classList.add("od-tab-panel-hidden"));
-  btn.classList.add("active");
-  document
-    .getElementById("od-panel-" + name)
-    ?.classList.remove("od-tab-panel-hidden");
-}
-
 async function openOrgDetail(slug, fromPage) {
-  console.log(
-    "[openOrgDetail] CALLED",
-    new Date().toISOString(),
-    { slug, fromPage },
-    new Error().stack,
-  );
   currentOrgSlug = slug;
   currentOrgFromPage = fromPage;
 
@@ -1869,7 +2017,7 @@ async function openOrgDetail(slug, fromPage) {
         <div class="od-post-section">
           <div class="od-post-section-hd">
             ${ev.title}
-            ${ev.event_date ? `<span class="od-post-section-date">${ev.event_date}</span>` : ""}
+            ${ev.starts_at || ev.event_date ? `<span class="od-post-section-date">${formatEventWhen(ev)}</span>` : ""}
           </div>
           ${eventPosts.map(renderPostCard).join("")}
         </div>
@@ -1916,7 +2064,7 @@ async function openOrgDetail(slug, fromPage) {
           <span class="od-event-badge">${e.type || "Event"}</span>
         </div>
         <div class="od-event-title">${e.title}</div>
-        <div class="od-event-date">${e.event_date ? new Date(e.event_date).toLocaleDateString() : "Date TBD"}</div>
+        <div class="od-event-date">${formatEventWhen(e)}</div>
         <div class="od-event-desc">${e.description || ""}</div>
         <div class="od-event-footer">
           <span class="ev-spots-open">${e.rsvp_count} going</span>
@@ -1962,7 +2110,8 @@ async function openOrgDetail(slug, fromPage) {
         <textarea class="od-admin-textarea" id="od-ev-desc" placeholder="Description (optional)" rows="2"></textarea>
         <div class="od-admin-form-row">
           <input class="od-admin-input" id="od-ev-date" type="datetime-local" />
-          <input class="od-admin-input" id="od-ev-location" placeholder="Location (optional)" />
+          <input class="od-admin-input" id="od-ev-location" placeholder="Where is it?"
+                 oninput="searchLocations(this.value, 'od-ev-location')" />
         </div>
         <div class="od-admin-form-row">
           <input class="od-admin-input" id="od-ev-capacity" type="number" placeholder="Capacity (optional)" min="1" />
@@ -1983,16 +2132,30 @@ async function openOrgDetail(slug, fromPage) {
     `
       : "";
 
-    const membersTabBtn = isOrgAdmin
+    const membersSection = isOrgAdmin
       ? `
-      <button class="od-tab" onclick="switchOdTab('members', this)">Members</button>
+      <section class="od-section">
+        <h2 class="od-section-title">
+          Members
+          <span class="od-section-note">Visible to org admins only</span>
+        </h2>
+        <div id="od-members-list"><p class="od-empty">Loading members…</p></div>
+      </section>
     `
       : "";
 
-    const membersTabPanel = isOrgAdmin
+    // The design's "Before you turn up" panel needs an org.requirements column
+    // that doesn't exist yet. Show admins a prompt rather than invent content;
+    // swap this for the real panel when the migration lands.
+    const requirementsSlot = isOrgAdmin
       ? `
-      <div class="od-tab-panel od-tab-panel-hidden" id="od-panel-members">
-        <div id="od-members-list"><p class="od-empty">Loading members…</p></div>
+      <div class="od-slot">
+        <div class="od-slot-title">Before you turn up</div>
+        <div class="od-slot-body">
+          Nothing required of newcomers yet. Once organizers can set
+          requirements, what you write here shows to anyone deciding whether
+          to attend.
+        </div>
       </div>
     `
       : "";
@@ -2024,47 +2187,54 @@ async function openOrgDetail(slug, fromPage) {
     document.getElementById("page-org-detail").innerHTML = `
       <div class="page-hero-sm">
         <div class="page-hero-inner">
-          <button class="org-detail-back" onclick="showPage('${fromPage}')">← Back</button>
-          <h1 class="page-hero-title" style="margin-top:0.7rem">🤝 <em>${org.name}</em></h1>
+          <button class="org-detail-back" onclick="showPage('${fromPage}')">← All organizations</button>
+          <div class="od-hero-badges">
+            <span class="org-tag org-tag-sage">${org.scope === "local" ? "📍 Local" : "🌐 Global"}</span>
+            ${org.category ? `<span class="org-tag">${org.category}</span>` : ""}
+            ${isOrgAdmin ? '<span class="org-tag">⚙ You admin this org</span>' : ""}
+          </div>
+          <h1 class="page-hero-title">${org.name}</h1>
           <p class="page-hero-sub">${org.member_count} members · ${org.location || "Remote"}</p>
         </div>
       </div>
 
-      <div class="od-about-static">
-            <p class="od-about">${org.description || ""}</p>
-            ${org.values_statement ? `<p class="od-about" style="margin-top:1rem;opacity:0.7">${org.values_statement}</p>` : ""}
-      </div>
+      ${contributionBanner}
 
       <div class="org-detail-body">
         <div class="od-main-col">
-          <div class="od-tabs">
-            <button class="od-tab active" onclick="switchOdTab('announcements', this)">
-              Announcements${annCount > 0 ? ` <span class="od-tab-badge">${annCount}</span>` : ""}
-            </button>
-            <button class="od-tab" onclick="switchOdTab('events', this)">
-              Events${evCount > 0 ? ` <span class="od-tab-badge">${evCount}</span>` : ""}
-            </button>
-            <button class="od-tab" onclick="switchOdTab('posts', this)">
-              Needs &amp; Offers${openNeedsTotal > 0 ? ` <span class="od-tab-badge">${openNeedsTotal}</span>` : ""}
-            </button>
-            ${membersTabBtn}
-          </div>
+          <section class="od-section">
+            <h2 class="od-section-title">What we do</h2>
+            <p class="od-about">${org.description || "No description yet."}</p>
+            ${org.values_statement ? `<p class="od-about">${org.values_statement}</p>` : ""}
+          </section>
 
-          <div class="od-tab-panel" id="od-panel-announcements">
-            ${annAdminHTML}
-            <div class="od-announcements">${annHTML}</div>
-          </div>
-
-          <div class="od-tab-panel od-tab-panel-hidden" id="od-panel-events">
+          <section class="od-section">
+            <h2 class="od-section-title">
+              Coming up
+              ${evCount > 0 ? `<span class="od-section-note">${evCount} scheduled</span>` : ""}
+            </h2>
             ${evAdminHTML}
             <div class="od-events">${evHTML}</div>
-          </div>
+          </section>
 
-           <div class="od-tab-panel od-tab-panel-hidden" id="od-panel-posts">
+          <section class="od-section">
+            <h2 class="od-section-title">
+              What they need right now
+              ${openNeedsTotal > 0 ? `<span class="od-tab-badge">${openNeedsTotal}</span>` : ""}
+            </h2>
             ${postsHTML}
-          </div>
+          </section>
 
-          ${membersTabPanel}
+          <section class="od-section">
+            <h2 class="od-section-title">
+              Announcements
+              ${annCount > 0 ? `<span class="od-section-note">${annCount} posted</span>` : ""}
+            </h2>
+            ${annAdminHTML}
+            <div class="od-announcements">${annHTML}</div>
+          </section>
+
+          ${membersSection}
         </div>
 
         <aside class="org-detail-aside">
@@ -2072,10 +2242,15 @@ async function openOrgDetail(slug, fromPage) {
             <div class="od-aside-emoji">🤝</div>
             <div class="od-aside-name">${org.name}</div>
             <div class="od-aside-count">${org.member_count} members</div>
-            ${isOrgAdmin ? '<div class="od-aside-admin-badge">⚙ Org Admin</div>' : ""}
             <button class="od-aside-join${joinClass}" id="od-join-btn"
               onclick="joinOrg(${org.id}, this)">${joinLabel}</button>
-            <button class="od-aside-report" onclick="openReport('org','${org.name}')">⚑ Report this Organization</button>
+            <button class="od-aside-report" onclick="openReport('org', '${org.id}', '${escapeAttr(org.name)}')">⚑ Report this Organization</button>
+          </div>
+
+          ${requirementsSlot}
+
+          <div class="od-aside-box">
+            <div class="od-aside-kicker">Details</div>
             ${org.location ? `<div class="od-aside-lbl">Location</div><div class="od-aside-val">${org.location}</div>` : ""}
             ${org.contact_email ? `<div class="od-aside-lbl">Contact</div><div class="od-aside-val">${org.contact_email}</div>` : ""}
             ${org.website ? `<div class="od-aside-lbl">Website</div><div class="od-aside-val"><a href="${org.website}" target="_blank">${org.website}</a></div>` : ""}
@@ -2268,6 +2443,10 @@ async function createOrgEvent(orgId) {
     showToast("Event title is required.");
     return;
   }
+  if (!date) {
+    showToast("Event date and time are required.");
+    return;
+  }
 
   try {
     const res = await fetch(`${API}/orgs/${orgId}/events`, {
@@ -2277,15 +2456,19 @@ async function createOrgEvent(orgId) {
       body: JSON.stringify({
         title,
         description: desc,
-        event_date: date || null,
+        starts_at: date,
         location,
         capacity: capacity || null,
         type,
+        latitude: pendingLatitude,
+        longitude: pendingLongitude,
       }),
     });
 
     if (res.ok) {
       showToast("Event created.");
+      pendingLatitude = null;
+      pendingLongitude = null;
       openOrgDetail(currentOrgSlug, currentOrgFromPage);
     } else {
       const err = await res.json();
@@ -2600,8 +2783,6 @@ async function unbanUser(userId) {
 
 /* ── INIT ── */
 document.addEventListener("DOMContentLoaded", async () => {
-  buildChains();
-
   // Check if user is already logged in
   try {
     const res = await fetch(`${API}/auth/me`, {
@@ -2621,6 +2802,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
       updateNavAuth();
       loadInbox();
+      // Non-blocking: powers the events distance split once it resolves.
+      resolveUserLocation();
     }
   } catch (err) {
     console.error("Session check failed:", err);
@@ -2639,11 +2822,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   } else if (verified === "invalid") {
     showToast("Invalid verification link.");
     window.history.replaceState({}, "", window.location.pathname);
-  }
-
-  if (localStorage.getItem("chainsBroken")) {
-    const hero = document.querySelector(".hero");
-    if (hero) hero.classList.add("gone");
   }
 
   await router();
@@ -2787,7 +2965,13 @@ async function viewProfile(username, push = true) {
       year: "numeric",
     });
 
-    document.getElementById("profile-avatar").textContent = initial;
+    const avatarEl = document.getElementById("profile-avatar");
+    const avatar = avatarSrc(user.avatar_url);
+    if (avatar) {
+      avatarEl.innerHTML = `<img src="${avatar}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    } else {
+      avatarEl.textContent = initial;
+    }
     document.getElementById("profile-display-name").textContent =
       user.display_name || user.username;
     document.getElementById("profile-location").textContent =
@@ -2801,7 +2985,7 @@ async function viewProfile(username, push = true) {
     document.getElementById("profile-vouches-label").textContent =
       vouches.length;
     document.getElementById("profile-report-btn").onclick = () =>
-      openReport("profile", username);
+      openReport("profile", username, user.display_name || username);
 
     // Posts
     const postsList = document.getElementById("profile-posts-list");
@@ -2818,7 +3002,7 @@ async function viewProfile(username, push = true) {
     `,
           )
           .join("")
-      : '<p style="opacity:0.4">No active posts.</p>';
+      : '<p class="profile-empty">No active posts.</p>';
 
     // Vouch action, based on the viewer's relationship to this person
     let vouchAction = "";
@@ -2844,7 +3028,7 @@ async function viewProfile(username, push = true) {
     `,
           )
           .join("")
-      : '<p style="opacity:0.4">No vouches yet.</p>';
+      : '<p class="profile-empty">No vouches yet.</p>';
     vouchesList.innerHTML = vouchAction + vouchesHtml;
 
     // Thank you notes
@@ -2861,7 +3045,7 @@ async function viewProfile(username, push = true) {
     `,
           )
           .join("")
-      : '<p style="opacity:0.4">No thank you notes yet.</p>';
+      : '<p class="profile-empty">No thank you notes yet.</p>';
 
     showPage("profile", false);
   } catch (err) {
@@ -2928,33 +3112,33 @@ function renderInbox() {
   }
 
   threadList.innerHTML = inboxThreads
-    .map((t, i) => {
+    .map((t) => {
       const isMe = t.participant_a === currentUser?.id;
       const otherName = isMe
         ? t.user_b_name || t.user_b_username
         : t.user_a_name || t.user_a_username;
-      const initial = otherName ? otherName.charAt(0).toUpperCase() : "?";
       const preview = t.last_message || "No messages yet";
       const unread = parseInt(t.unread_count) > 0;
+      const subject = t.post_title ? `Re: ${t.post_title}` : "Direct message";
 
       return `
-      <div class="inbox-thread ${i === 0 ? "active" : ""}" onclick="openThreadById(${t.id})">
-        <div class="inbox-thread-avatar">${initial}</div>
-        <div class="inbox-thread-info">
-          <div class="inbox-thread-name">${otherName}</div>
-          <div class="inbox-thread-preview">${preview}</div>
+      <div class="inbox-thread${t.id === window.currentThreadId ? " active" : ""}"
+           data-thread-id="${t.id}" onclick="openThreadById(${t.id})">
+        <div class="inbox-thread-top">
+          <span class="inbox-thread-name">${otherName}${unread ? '<span class="inbox-unread-dot"></span>' : ""}</span>
+          <span class="inbox-thread-time">${t.last_message_at ? new Date(t.last_message_at).toLocaleDateString() : ""}</span>
         </div>
-        <div class="inbox-thread-meta">
-          <div class="inbox-thread-time">${t.last_message_at ? new Date(t.last_message_at).toLocaleDateString() : ""}</div>
-          ${unread ? '<div class="inbox-unread-dot"></div>' : ""}
-        </div>
+        <div class="inbox-thread-re">${subject}</div>
+        <div class="inbox-thread-preview">${preview}</div>
       </div>
     `;
     })
     .join("");
 
-  // Auto open first thread
-  if (inboxThreads.length > 0 && !isMobile()) {
+  // Auto-open the first thread only when nothing is open yet. Polling
+  // re-renders this list, so opening unconditionally would yank the reader
+  // back to thread one every time a message arrived.
+  if (inboxThreads.length > 0 && !isMobile() && !window.currentThreadId) {
     openThreadById(inboxThreads[0].id);
   }
 }
@@ -2974,14 +3158,28 @@ function updateInboxBadge() {
   }
 }
 
+/* Global: the mobile back button calls this from an inline onclick, which
+   only resolves against global scope. */
+function closeMobileThread() {
+  document.querySelector(".inbox-shell")?.classList.remove("show-thread");
+}
+
+/* Keeps the thread-list highlight in sync with the open thread. */
+function setActiveThreadRow(threadId) {
+  document.querySelectorAll(".inbox-thread").forEach((el) => {
+    el.classList.toggle(
+      "active",
+      Number(el.dataset.threadId) === Number(threadId),
+    );
+  });
+}
+
 async function openThreadById(threadId) {
   if (isMobile()) {
     document.querySelector(".inbox-shell").classList.add("show-thread");
   }
-
-  function closeMobileThread() {
-    document.querySelector(".inbox-shell").classList.remove("show-thread");
-  }
+  window.currentThreadId = threadId;
+  setActiveThreadRow(threadId);
 
   try {
     const res = await fetch(`${API}/threads/${threadId}`, {
@@ -3001,7 +3199,6 @@ async function openThreadById(threadId) {
     const otherName = isMe
       ? thread.user_b_name || thread.user_b_username
       : thread.user_a_name || thread.user_a_username;
-    const initial = otherName ? otherName.charAt(0).toUpperCase() : "?";
     const otherUsername = isMe
       ? thread.user_b_username
       : thread.user_a_username;
@@ -3014,13 +3211,12 @@ async function openThreadById(threadId) {
 
     // Update header
     document.getElementById("inbox-thread-hd").innerHTML = `
-  <div class="inbox-mobile-back" onclick="closeMobileThread()">← Back</div>
-  <div class="inbox-thread-hd-avatar">${initial}</div>
+  <button class="inbox-mobile-back" onclick="closeMobileThread()">← Back</button>
   <div class="inbox-thread-hd-info">
     <div class="inbox-thread-hd-name" onclick="viewProfile('${otherUsername}')" style="cursor:pointer">${otherName}</div>
     <div class="inbox-thread-hd-re">${
       thread.post_id
-        ? `Re: <span onclick="openPostDetail(${thread.post_id})" style="cursor:pointer;text-decoration:underline">${thread.post_title || "this post"}</span>`
+        ? `Re: <span onclick="openPostDetail(${thread.post_id})" style="text-decoration:underline">${thread.post_title || "this post"}</span>`
         : "Direct message"
     }</div>
   </div>
@@ -3038,7 +3234,7 @@ async function openThreadById(threadId) {
           (m) => `
         <div class="inbox-msg ${m.sender_id === currentUser?.id ? "mine" : "theirs"}">
           <div class="inbox-msg-bubble">${m.body}</div>
-          <div class="inbox-msg-time">${new Date(m.created_at).toLocaleTimeString()}</div>
+          <div class="inbox-msg-time">${new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
         </div>
       `,
         )
@@ -3050,8 +3246,7 @@ async function openThreadById(threadId) {
     window.currentThreadStatus = thread.status;
     startThreadPolling(threadId);
 
-    // Set current thread, then render compose or post-fulfillment actions
-    window.currentThreadId = threadId;
+    // Render compose or post-fulfillment actions
     window.currentThreadOther = otherName;
     window.currentThreadJob = thread.post_title || null;
     const compose = document.getElementById("inbox-compose");
@@ -3255,25 +3450,6 @@ async function markThreadDone(threadId) {
     console.error("Mark done error:", err);
     showToast("Could not connect to server.");
   }
-}
-
-/* Make usernames on board cards clickable */
-function attachCardProfileClicks() {
-  document.querySelectorAll(".card-name").forEach((el) => {
-    el.style.cursor = "pointer";
-    el.style.textDecoration = "underline dotted";
-    el.onclick = (e) => {
-      e.stopPropagation();
-      const name = el.textContent;
-      openProfileModal(
-        name,
-        "Local area",
-        "Member of the Cariño community.",
-        Math.floor(Math.random() * 10) + 1,
-        Math.floor(Math.random() * 8),
-      );
-    };
-  });
 }
 
 /* ══════════════════════════════════════

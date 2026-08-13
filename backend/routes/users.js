@@ -13,7 +13,7 @@ function requireAuth(req, res, next) {
 router.get('/:username', async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT id, username, display_name, location, bio, intent, created_at
+      `SELECT id, username, display_name, location, bio, intent, created_at, avatar_url
        FROM users
        WHERE username = $1
        AND is_banned = FALSE`,
