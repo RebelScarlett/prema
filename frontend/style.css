@@ -2443,6 +2443,43 @@ nav {
   padding: 1rem 0;
 }
 
+/* ══════════════════════════════════════
+   ORG DETAIL — TABS (Needs & Offers / Events / Members)
+   What we do and Announcements stay on the main page; only the
+   higher-traffic, higher-volume sections are tabbed.
+══════════════════════════════════════ */
+.od-tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+}
+.od-tab {
+  font-size: 13px;
+  font-weight: 600;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(237,224,196,0.20);
+  background: transparent;
+  color: rgba(237,224,196,0.80);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.od-tab:hover { background: rgba(237,224,196,0.07); }
+.od-tab.active {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--red-on);
+}
+.od-tab.active .od-tab-badge {
+  background: var(--red-on);
+  color: var(--red);
+}
+.od-tab-panel-hidden { display: none; }
+
 
 /* ── ORG ADMIN FORMS ── */
 .od-admin-toggle {

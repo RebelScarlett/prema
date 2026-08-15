@@ -1853,6 +1853,22 @@ function renderOrgs(orgs) {
 /* ══════════════════════════════════════
    ORG DETAIL
 ══════════════════════════════════════ */
+/* Switches between the Needs & Offers / Events / Members panels. What we do
+   and Announcements are not part of this — they're always visible on the
+   main page. */
+function switchOdTab(name, btn) {
+  document
+    .querySelectorAll(".od-tab[data-od-tab]")
+    .forEach((t) => t.classList.remove("active"));
+  document
+    .querySelectorAll(".od-tab-panel")
+    .forEach((p) => p.classList.add("od-tab-panel-hidden"));
+  btn.classList.add("active");
+  document
+    .getElementById("od-panel-" + name)
+    ?.classList.remove("od-tab-panel-hidden");
+}
+
 async function openOrgDetail(slug, fromPage) {
   currentOrgSlug = slug;
   currentOrgFromPage = fromPage;
@@ -2132,15 +2148,16 @@ async function openOrgDetail(slug, fromPage) {
     `
       : "";
 
-    const membersSection = isOrgAdmin
+    const membersTabBtn = isOrgAdmin
+      ? `<button class="od-tab" data-od-tab="members" onclick="switchOdTab('members', this)">Members</button>`
+      : "";
+
+    const membersPanel = isOrgAdmin
       ? `
-      <section class="od-section">
-        <h2 class="od-section-title">
-          Members
-          <span class="od-section-note">Visible to org admins only</span>
-        </h2>
+      <div class="od-tab-panel od-tab-panel-hidden" id="od-panel-members">
+        <p class="od-section-note" style="margin-bottom:var(--space-3)">Visible to org admins only</p>
         <div id="od-members-list"><p class="od-empty">Loading members…</p></div>
-      </section>
+      </div>
     `
       : "";
 
@@ -2210,23 +2227,6 @@ async function openOrgDetail(slug, fromPage) {
 
           <section class="od-section">
             <h2 class="od-section-title">
-              Coming up
-              ${evCount > 0 ? `<span class="od-section-note">${evCount} scheduled</span>` : ""}
-            </h2>
-            ${evAdminHTML}
-            <div class="od-events">${evHTML}</div>
-          </section>
-
-          <section class="od-section">
-            <h2 class="od-section-title">
-              What they need right now
-              ${openNeedsTotal > 0 ? `<span class="od-tab-badge">${openNeedsTotal}</span>` : ""}
-            </h2>
-            ${postsHTML}
-          </section>
-
-          <section class="od-section">
-            <h2 class="od-section-title">
               Announcements
               ${annCount > 0 ? `<span class="od-section-note">${annCount} posted</span>` : ""}
             </h2>
@@ -2234,7 +2234,30 @@ async function openOrgDetail(slug, fromPage) {
             <div class="od-announcements">${annHTML}</div>
           </section>
 
-          ${membersSection}
+          <section class="od-section">
+            <div class="od-tabs">
+              <button class="od-tab active" data-od-tab="posts" onclick="switchOdTab('posts', this)">
+                Needs &amp; Offers
+                ${openNeedsTotal > 0 ? `<span class="od-tab-badge">${openNeedsTotal}</span>` : ""}
+              </button>
+              <button class="od-tab" data-od-tab="events" onclick="switchOdTab('events', this)">
+                Events
+                ${evCount > 0 ? `<span class="od-tab-badge">${evCount}</span>` : ""}
+              </button>
+              ${membersTabBtn}
+            </div>
+
+            <div class="od-tab-panel" id="od-panel-posts">
+              ${postsHTML}
+            </div>
+
+            <div class="od-tab-panel od-tab-panel-hidden" id="od-panel-events">
+              ${evAdminHTML}
+              <div class="od-events">${evHTML}</div>
+            </div>
+
+            ${membersPanel}
+          </section>
         </div>
 
         <aside class="org-detail-aside">
