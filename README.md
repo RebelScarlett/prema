@@ -4,8 +4,6 @@
 
 Post what you need. Post what you can give. No middleman. Just people.
 
-Built and maintained by [The Red Party](https://theparty.red). Open to everyone regardless of political belief or party membership.
-
 ---
 
 ## What It Is
@@ -91,39 +89,27 @@ Local and global scopes: in-person help tied to a neighborhood, and remote skill
 
 ---
 
-## Design
-
-Soviet propaganda poster aesthetic — warm and direct, not a tech product. Red crosshatch background, charcoal cards, parchment nav, gold accents.
-
-- **Fonts:** Cormorant Garamond (display) + Jost (body) via Google Fonts
-- **Colors:** `#BB0000` red · `#1C1810` charcoal · `#EDE0C4` parchment · `#C9A84C` gold
-- No dark mode — the visual identity is intentional and fixed
-
----
-
 ## Project Layout
 
 ```
 prema/
 ├── frontend/            # vanilla SPA — index.html, script.js, style.css
-├── backend/
-│   ├── server.js        # Express entry point
-│   ├── routes/          # auth, posts, messages, users, orgs, admin, uploads
-│   ├── db/
-│   │   ├── schema.ts    # source of truth — edit this, then generate a migration
-│   │   ├── migrations/  # Drizzle-generated SQL migrations
-│   │   └── seed.js      # populate local dev database
-│   └── drizzle.config.js
-└── MASTER_CONTEXT.md    # deep context for contributors and sessions
+└── backend/
+   ├── server.js        # Express entry point
+   ├── routes/          # auth, posts, messages, users, orgs, admin, uploads
+   ├── db/
+   │   ├── schema.ts    # source of truth — edit this, then generate a migration
+   │   ├── migrations/  # Drizzle-generated SQL migrations
+   │   └── seed.js      # populate local dev database
+   └── drizzle.config.js
+
 ```
 
-Detailed contributor docs (setting up a dev environment, architecture, deployment workflow) live outside this README — see `MASTER_CONTEXT.md` for now, full docs coming in an Obsidian vault.
 
 ---
 
 ## What's Next
 
-- [ ] Thank you notes and vouches flow — backend complete, not yet wired to frontend
 - [ ] Admin dashboard CSS polish
 - [ ] Public launch at prema.red (currently a coming-soon page)
 - [ ] Notifications for new org needs
@@ -138,10 +124,5 @@ Prema does not tolerate intolerance. People or ideas that demean, exclude, or ha
 
 ---
 
-## Who Built This
-
-The Red Party — [theparty.red](https://theparty.red)
-
----
 
 *"From everyone with an ability, to everyone with a need."*
