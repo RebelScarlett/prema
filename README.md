@@ -16,7 +16,6 @@ Local and global scopes: in-person help tied to a neighborhood, and remote skill
 
 **In active development.** Full stack is working end-to-end on the private dev site. Public launch at prema.red is next.
 
----
 
 ## Features
 
@@ -106,7 +105,6 @@ prema/
 ```
 
 
----
 
 ## What's Next
 
@@ -116,7 +114,6 @@ prema/
 - [ ] Optional cross-post from org needs to the main board
 - [ ] Multi-person / quantity claims for needs that want a crew
 
----
 
 ## Values
 
