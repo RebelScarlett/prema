@@ -8,7 +8,7 @@ Post what you need. Post what you can give. No middleman. Just people.
 
 ## What It Is
 
-Prema (Sanskrit for *unconditional love*) is a community platform for mutual aid — the everyday practice of neighbors helping neighbors. You post what you can offer or what you need. Others respond. Real help happens. No money changes hands for services. No followers. No algorithm. No means test.
+Prema (प्रेम Sanscrit for *unconditional love*) is a community platform for mutual aid — the everyday practice of neighbors helping neighbors. You post what you can offer or what you need. Others respond. Real help happens. No money changes hands for services. No followers. No algorithm. No means test.
 
 Local and global scopes: in-person help tied to a neighborhood, and remote skills available to anyone anywhere.
 
