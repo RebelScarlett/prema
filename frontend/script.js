@@ -360,9 +360,10 @@ function updateNavAuth() {
   if (!wrap) return;
   if (loggedIn && currentUser) {
     const initial = currentUser.name.charAt(0).toUpperCase();
+    const navAvatar = avatarSrc(currentUser.avatar_url);
     wrap.innerHTML = `
       <button class="nav-profile-btn" id="nav-profile-btn" onclick="toggleProfileMenu(event)">
-        <span class="nav-profile-avatar">${initial}</span>
+        <span class="nav-profile-avatar">${navAvatar ? `<img src="${navAvatar}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : initial}</span>
         <span class="nav-profile-name">${currentUser.name}</span>
       </button>
       <div class="profile-dropdown" id="profile-dropdown">
