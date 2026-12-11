@@ -42,13 +42,13 @@ SSH in: `ssh root@104.131.25.51`
    grep -l "default_server" /etc/nginx/sites-enabled/*
    ```
    Then:
-   - Copy `deploy/nginx/00-default.conf` to `/etc/nginx/sites-available/00-default`
+   - If there is no catch-all yet, copy `deploy/nginx/00-default.conf` to `/etc/nginx/sites-available/00-default`
      and `ln -s ../sites-available/00-default /etc/nginx/sites-enabled/`.
      Remove `default_server` from any other config that has it.
-   - Copy `deploy/nginx/prema.red.conf` to `/etc/nginx/sites-available/prema.red`.
-     Fix the `root` line to point at the repo's `frontend` folder (copy it from
-     your current dev.prema.red config). Replace the old coming-soon prema.red
-     config with it (unlink the old one from sites-enabled, link the new one).
+   - Copy `deploy/nginx/prema.red.conf` over `/etc/nginx/sites-available/prema.red`
+     (it already points at `/var/www/prema/frontend` and the existing
+     `prema.red` cert, which covers www). It replaces the coming-soon page,
+     which stays in `/var/www/prema.red` if you want it back.
    - Unlink the dev.prema.red config from `sites-enabled` (dev now lives at home).
    - Leave theparty.red alone.
    ```bash
