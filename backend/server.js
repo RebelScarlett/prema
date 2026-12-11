@@ -21,9 +21,22 @@ const Stripe = require('stripe');
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 
+// Behind nginx (prod) or cloudflared (test) — trust X-Forwarded-Proto so
+// secure cookies work when TLS ends at the proxy.
+app.set('trust proxy', 1);
+
 // Middleware
+// Allowed origins: local dev servers plus FRONTEND_URL and any extra
+// comma-separated CORS_ORIGINS (e.g. https://prema.red,https://www.prema.red).
+const allowedOrigins = [
+  'http://localhost:5500',
+  'http://127.0.0.1:5500',
+  process.env.FRONTEND_URL,
+  ...(process.env.CORS_ORIGINS || '').split(','),
+].map(o => (o || '').trim()).filter(Boolean);
+
 app.use(cors({
-  origin: ['http://localhost:5500', 'http://127.0.0.1:5500', 'https://prema.red'],
+  origin: [...new Set(allowedOrigins)],
   credentials: true
 }));
 
@@ -42,7 +55,9 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: false, // will be true in production
+    // Set COOKIE_SECURE=true on prema.red and dev.prema.red (HTTPS); leave unset locally.
+    secure: process.env.COOKIE_SECURE === 'true',
+    sameSite: 'lax',
     httpOnly: true,
     maxAge: 1000 * 60 * 60 * 24 * 30 // 30 days
   }

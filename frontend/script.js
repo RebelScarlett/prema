@@ -4,14 +4,16 @@
    ============================================================ */
 
 /* ── API ── */
+/* Locally the backend runs on :3000. Everywhere else (prema.red, dev.prema.red)
+   nginx/cloudflared serve the API on the same origin as the page, so the
+   frontend follows whatever domain it was loaded from. */
 const API =
   window.location.hostname === "localhost" ||
   window.location.hostname === "127.0.0.1"
     ? "http://localhost:3000/api"
-    : "https://dev.prema.red/api";
+    : `${window.location.origin}/api`;
 
-/* Origin serving /uploads — derived from API so it follows the environment
-   instead of hardcoding dev.prema.red. */
+/* Origin serving /uploads — derived from API so it follows the environment. */
 const UPLOAD_ORIGIN = API.replace(/\/api$/, "");
 
 /* Resolves a stored avatar path to a usable src, or null if there isn't one. */
