@@ -8,7 +8,7 @@ const API =
   window.location.hostname === "localhost" ||
   window.location.hostname === "127.0.0.1"
     ? "http://localhost:3000/api"
-    : "https://dev.prema.red/api";
+    : `${window.location.origin}/api`;
 
 /* Origin serving /uploads — derived from API so it follows the environment
    instead of hardcoding dev.prema.red. */
